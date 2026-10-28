@@ -25,6 +25,22 @@ class InertialWrapper(Inertial):
     ### Returns
         Instance of InertialWrapper
     '''
+
+    class Cardinal:
+        '''
+        ### Enum representing cardinal directions (note VEX does not support Enum or IntEnum)
+
+        Inclusion rules:\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        NORTH = 0
+        EAST = 1
+        SOUTH = 2
+        WEST = 3
+
     def __init__(self, port, gyro_scale):
         pass
 
@@ -45,6 +61,18 @@ class InertialWrapper(Inertial):
         ### Returns corrected angle
         '''
         return 0.0
+
+    def cardinal(self) -> int:
+        '''
+        ### Returns the cardinal direction corresponding to the current heading
+
+        Lower of range is inclusive, upper is exclusive for each cardinal direction.\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        return InertialWrapper.Cardinal.NORTH
     
     def set_rotation(self, value, units=RotationUnits.DEG):
         '''
@@ -78,6 +106,21 @@ class InertialWrapper(Inertial):
         '''
         return 0.0
     
+    @staticmethod
+    def to_cardinal(rotation: float) -> int:
+        '''
+        ### Helper function to convert a rotation value to a cardinal direction
+
+        Used when you want to determine the cardinal direction corresponding to a given rotation.
+
+        Lower of range is inclusive, upper is exclusive for each cardinal direction.\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        return InertialWrapper.Cardinal.NORTH
+
     def calc_angle_to_rotation(self, rotation):
         '''
         ### Helper function to calculate the angle to an absolute rotation
@@ -123,6 +166,19 @@ class InertialWrapper(Inertial):
 
         ### Returns
             Sensor rotation reading at that heading
+        '''
+        return 0.0
+
+    @staticmethod
+    def calc_angle_from_closest_cardinal(rotation: float) -> float:
+        '''
+        ### Helper function to calculate the angle from the closest cardinal direction
+
+        ### Arguments
+            rotation: in degrees
+
+        ### Returns
+            Angle from the closest cardinal direction
         '''
         return 0.0
 
@@ -1040,6 +1096,16 @@ class Logger:
         '''
         ### Dump logged data to the Brain's SD card
         '''
+        pass
+
+    def print(self, rate: int = 100):
+        '''
+        ### Print logged data to the Brain screen
+
+        :param rate: Rate in milliseconds to print each row of data
+        :type rate: int
+        '''
+        pass
 
 # ------------------------------------------------------------------------------ #
 # XYPlotter class
