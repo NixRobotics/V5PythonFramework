@@ -19,7 +19,7 @@ class Logger:
     def __init__(self,
                  brain: Brain,
                  devices: List, headers: List, include_device_times = False,
-                 data_headers: List | None = None, data_fields_callback: Callable | None = None,
+                 float_data_headers: List | None = None, int_data_headers: List | None = None, data_fields_callback: Callable | None = None,
                  max_length: int = -1, time_sec: int = -1,
                  rate_ms: int = 10,
                  auto_dump: bool = False, file_name: str = "log"):
@@ -40,19 +40,24 @@ class Logger:
 
         ### User-defined Data Fields
 
-        Optional user-defined data fields can be logged by providing a list of data field headers, e.g. ["custom1", "custom2"],
+        Optional user-defined data fields can be logged by providing a list of data field headers, e.g.\\
+            float_data_headers=["custom1", "custom2"], int_data_headers=["custom3"]
         along with a callback function that returns a tuple of float values for each data field, e.g.
 
-        def get_custom_data(): return (1.0, 2.0)
+        def get_custom_data(): return (1.0, 2.0, 3) # two float values followed by one integer value
 
         This callback is expected to be efficient as it will be called every 10ms. No timestamp is logged for user-defined data fields -
         it gets called when any of the device timestamps change.
 
+        The headers are specified as separate lists for float and integer data fields, using float_data_headers and int_data_headers respectively.
+
+        Floats will be written to the file first in order, followed by the integer values. The callback must return the expected order and total count
+
         ### Example CSV format:
 
-        motor1_value, motor1_time, inertial1_value, inertial1_time, custom1, custom2\\
-        1.5, 1000, 90.0, 1005, 3.14, 2.71\\
-        1.7, 1010, 91.0, 1015, 3.15, 2.72\\
+        motor1_value, motor1_time, inertial1_value, inertial1_time, custom1, custom2, custom3\\
+        1.5, 1000, 90.0, 1005, 3.14, 2.71, 3\\
+        1.7, 1010, 91.0, 1015, 3.15, 2.72, 4\\
         ...
 
         ### Logging Duration
@@ -81,10 +86,12 @@ class Logger:
         :type headers: List
         :param include_device_times: If True, include the timestamps for each device in the log
         :type include_device_times: bool
-        :param data_headers: List of strings for user-defined data fields to log, e.g. ["custom1", "custom2"]
-        :type data_headers: List | None
-        :param data_fields_callback: Callback function that returns a list of float values for the user-defined data fields as a tuple,
-            e.g. def get_custom_data(): return (1.0, 2.0)
+        :param float_data_headers: List of strings for user-defined float data fields to log, e.g. ["custom1", "custom2"]
+        :type float_data_headers: List | None
+        :param int_data_headers: List of strings for user-defined integer data fields to log, e.g. ["custom1", "custom2"]
+        :type int_data_headers: List | None
+        :param data_fields_callback: Callback function that returns a list of float then int values for the user-defined data fields as a tuple,
+            e.g. def get_custom_data(): return (1.0, 2.0, 3) # returns two float values followed by one integer value
             Expect this to be called every 10ms, so keep it efficient
         :type data_fields_callback: Callable | None
         :param (optional) max_length: Overrides the seconds parameter to set the maximum number of data rows to log. Default is -1 (disabled).
@@ -115,12 +122,13 @@ class Logger:
 
         def get_custom_data():
             # Return some custom data values
-            return (3.14, 2.71)
+            return (3.14, 2.71, 3)
 
         logger = Logger(brain,
                         devices=[motor1, inertial1],
                         headers=["motor1", "inertial1"],
-                        data_headers=["custom1", "custom2"],
+                        float_data_headers=["custom1", "custom2"],
+                        int_data_headers=["custom3"],
                         data_fields_callback=get_custom_data,
                         time_sec=60,
                         auto_dump=True,
@@ -142,7 +150,8 @@ class Logger:
         self.rate_ms = rate_ms
         self.devices = devices
         self.headers = headers
-        self.data_headers = data_headers
+        self.float_data_headers = float_data_headers
+        self.int_data_headers = int_data_headers
         self.data_fields_callback = data_fields_callback
         self.include_device_times = include_device_times
 
@@ -162,6 +171,7 @@ class Logger:
 
         self.cols = len(devices)  # Each device has value and timestamp
         self.dfcols = 0
+        self.dicols = 0
 
         # pre-allocate data storage
         self.vdata = array.array('f', [0.0] * (self.rows * self.cols))
@@ -170,13 +180,27 @@ class Logger:
         else:
             # only include system time from brain
             self.tdata = array.array('i', [0] * (self.rows))
+
+        data_fields_valid = False
+        # pre-allocate data storage for float data fields
         self.dfdata = array.array('f')  # Initialize empty
-        if self.data_headers is not None and len(self.data_headers) > 0:
+        if self.float_data_headers is not None and len(self.float_data_headers) > 0:
             if data_fields_callback is None:
-                raise ValueError("Logger: data_fields_callback must be provided if data_fields is specified")
-            self.dfcols = len(self.data_headers)
+                raise ValueError("Logger: data_fields_callback must be provided if float_data_fields is specified")
+            self.dfcols = len(self.float_data_headers)
             self.dfdata = array.array('f', [0.0] * (self.rows * self.dfcols))
-        else:
+            data_fields_valid = True
+
+        # pre-allocate data storage for int data fields
+        self.didata = array.array('i')  # Initialize empty
+        if self.int_data_headers is not None and len(self.int_data_headers) > 0:
+            if data_fields_callback is None:
+                raise ValueError("Logger: data_fields_callback must be provided if int_data_fields is specified")
+            self.dicols = len(self.int_data_headers)
+            self.didata = array.array('i', [0] * (self.rows * self.dicols))
+            data_fields_valid = True
+
+        if not data_fields_valid:
             self.data_fields_callback = None
 
         # need to preallocation bytearray for file writing, or we risk not being able to do this later
@@ -187,19 +211,25 @@ class Logger:
         text_buffer = ""
 
         if self.include_device_times:
-            header_line = ", ".join(ext for h in self.headers for ext in ("{}_value".format(h), "{}_time".format(h)) )
-            text_buffer += header_line
+            base_header = ", ".join(ext for h in self.headers for ext in ("{}_value".format(h), "{}_time".format(h)) )
+            text_buffer += base_header
         else:
             text_buffer += "sys_time, "
-            header_line = ", ".join("{}_value".format(h) for h in self.headers)
-            text_buffer += header_line
+            base_header = ", ".join("{}_value".format(h) for h in self.headers)
+            text_buffer += base_header
 
-        if self.dfcols > 0 and self.data_headers is not None:
+        if self.dfcols > 0 and self.float_data_headers is not None:
             text_buffer += ", "
-            df_header_line = ", ".join(h for h in self.data_headers)
-            text_buffer += df_header_line
-        text_buffer += "\n"
-        self.header_buffer = bytearray(text_buffer, 'utf-8')
+            df_header = ", ".join(h for h in self.float_data_headers)
+            text_buffer += df_header
+
+        if self.dicols > 0 and self.int_data_headers is not None:
+            text_buffer += ", "
+            di_header = ", ".join(h for h in self.int_data_headers)
+            text_buffer += di_header
+
+        self.header_line = text_buffer
+        self.header_buffer = bytearray(text_buffer + "\n", 'utf-8')
 
         # flags
         self.index = 0
@@ -279,6 +309,7 @@ class Logger:
         :type rate: int
         '''
         print("Logger: Printing logged data")
+        print(self.header_line)
         for i in range(self.index):
             line = ""
             if not self.include_device_times:
@@ -295,7 +326,13 @@ class Logger:
                 for k in range(self.dfcols):
                     dfval = self.dfdata[i * self.dfcols + k]
                     line += "{:.2f}".format(dfval)
-                    if k < self.dfcols - 1:
+                    if k < self.dfcols - 1 or self.dicols > 0:
+                        line += ", "
+            if self.dicols > 0:
+                for k in range(self.dicols):
+                    di_val = self.didata[i * self.dicols + k]
+                    line += "{}".format(di_val)
+                    if k < self.dicols - 1:
                         line += ", "
             print(line)
             wait(rate, MSEC)
@@ -390,13 +427,19 @@ class Logger:
                             self.tdata[self.index * self.cols + i] = timestamps[i]
                         last_timestamps[i] = timestamps[i]
 
-                    if self.dfcols > 0 and self.data_fields_callback is not None:
-                        df_values = self.data_fields_callback()
-                        # check we got valid values back
-                        if (df_values is None) or (len(df_values) != self.dfcols):
+                    expected_data_fields_count = self.dfcols + self.dicols
+                    if expected_data_fields_count > 0 and self.data_fields_callback is None:
+                        raise RuntimeError("Logger: Expected data fields but no callback provided")
+
+                    if expected_data_fields_count > 0 and self.data_fields_callback is not None:
+                        returned_data_fields = self.data_fields_callback()
+                        if returned_data_fields is None or len(returned_data_fields) != expected_data_fields_count:
                             raise RuntimeError("Logger: data_fields_callback did not return expected number of values")
-                        for j in range(self.dfcols):
-                            self.dfdata[self.index * self.dfcols + j] = df_values[j]
+                        for j in range(expected_data_fields_count):
+                            if j < self.dfcols:
+                                self.dfdata[self.index * self.dfcols + j] = returned_data_fields[j]
+                            else:
+                                self.didata[self.index * self.dicols + (j - self.dfcols)] = int(returned_data_fields[j])
 
                     # have not overrun buffer, so move to next index
                     if self.index < self.rows - 1:
@@ -486,7 +529,7 @@ class Logger:
                     s = str(time)
                     pos = self._write_buffer(full_file_name, pos, s)
 
-                if (col < self.cols - 1 or self.dfcols > 0):
+                if (col < self.cols - 1 or self.dfcols > 0 or self.dicols > 0):
                    pos = self._write_buffer(full_file_name, pos, ',')
                 else:
                    pos = self._write_buffer(full_file_name, pos, '\n')
@@ -496,7 +539,17 @@ class Logger:
                     dfval = self.dfdata[read_index * self.dfcols + dfcol]
                     s = str(dfval)
                     pos = self._write_buffer(full_file_name, pos, s)
-                    if (dfcol < self.dfcols - 1):
+                    if (dfcol < self.dfcols - 1 or self.dicols > 0):
+                        pos = self._write_buffer(full_file_name, pos, ',')
+                    else:
+                        pos = self._write_buffer(full_file_name, pos, '\n')
+
+            if self.dicols > 0:
+                for dicol in range(self.dicols):
+                    dival = self.didata[read_index * self.dicols + dicol]
+                    s = str(dival)
+                    pos = self._write_buffer(full_file_name, pos, s)
+                    if (dicol < self.dicols - 1):
                         pos = self._write_buffer(full_file_name, pos, ',')
                     else:
                         pos = self._write_buffer(full_file_name, pos, '\n')

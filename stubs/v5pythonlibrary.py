@@ -901,7 +901,7 @@ class Logger:
     def __init__(self,
                  brain: Brain,
                  devices: List, headers: List, include_device_times = False,
-                 data_headers: List | None = None, data_fields_callback: Callable | None = None,
+                 float_data_headers: List | None = None, int_data_headers: List | None = None, data_fields_callback: Callable | None = None,
                  max_length: int = -1, time_sec: int = -1,
                  rate_ms: int = 10,
                  auto_dump: bool = False, file_name: str = "log"):
@@ -922,19 +922,24 @@ class Logger:
 
         ### User-defined Data Fields
 
-        Optional user-defined data fields can be logged by providing a list of data field headers, e.g. ["custom1", "custom2"],
+        Optional user-defined data fields can be logged by providing a list of data field headers, e.g.\\
+            float_data_headers=["custom1", "custom2"], int_data_headers=["custom3"]
         along with a callback function that returns a tuple of float values for each data field, e.g.
 
-        def get_custom_data(): return (1.0, 2.0)
+        def get_custom_data(): return (1.0, 2.0, 3) # two float values followed by one integer value
 
         This callback is expected to be efficient as it will be called every 10ms. No timestamp is logged for user-defined data fields -
         it gets called when any of the device timestamps change.
 
+        The headers are specified as separate lists for float and integer data fields, using float_data_headers and int_data_headers respectively.
+
+        Floats will be written to the file first in order, followed by the integer values. The callback must return the expected order and total count
+
         ### Example CSV format:
 
-        motor1_value, motor1_time, inertial1_value, inertial1_time, custom1, custom2\\
-        1.5, 1000, 90.0, 1005, 3.14, 2.71\\
-        1.7, 1010, 91.0, 1015, 3.15, 2.72\\
+        motor1_value, motor1_time, inertial1_value, inertial1_time, custom1, custom2, custom3\\
+        1.5, 1000, 90.0, 1005, 3.14, 2.71, 3\\
+        1.7, 1010, 91.0, 1015, 3.15, 2.72, 4\\
         ...
 
         ### Logging Duration
@@ -963,10 +968,12 @@ class Logger:
         :type headers: List
         :param include_device_times: If True, include the timestamps for each device in the log
         :type include_device_times: bool
-        :param data_headers: List of strings for user-defined data fields to log, e.g. ["custom1", "custom2"]
-        :type data_headers: List | None
-        :param data_fields_callback: Callback function that returns a list of float values for the user-defined data fields as a tuple,
-            e.g. def get_custom_data(): return (1.0, 2.0)
+        :param float_data_headers: List of strings for user-defined float data fields to log, e.g. ["custom1", "custom2"]
+        :type float_data_headers: List | None
+        :param int_data_headers: List of strings for user-defined integer data fields to log, e.g. ["custom1", "custom2"]
+        :type int_data_headers: List | None
+        :param data_fields_callback: Callback function that returns a list of float then int values for the user-defined data fields as a tuple,
+            e.g. def get_custom_data(): return (1.0, 2.0, 3) # returns two float values followed by one integer value
             Expect this to be called every 10ms, so keep it efficient
         :type data_fields_callback: Callable | None
         :param (optional) max_length: Overrides the seconds parameter to set the maximum number of data rows to log. Default is -1 (disabled).
@@ -997,12 +1004,13 @@ class Logger:
 
         def get_custom_data():
             # Return some custom data values
-            return (3.14, 2.71)
+            return (3.14, 2.71, 3)
 
         logger = Logger(brain,
                         devices=[motor1, inertial1],
                         headers=["motor1", "inertial1"],
-                        data_headers=["custom1", "custom2"],
+                        float_data_headers=["custom1", "custom2"],
+                        int_data_headers=["custom3"],
                         data_fields_callback=get_custom_data,
                         time_sec=60,
                         auto_dump=True,
@@ -1015,6 +1023,7 @@ class Logger:
 
         ```
         '''
+
         pass
 
     def start(self):

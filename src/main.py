@@ -551,7 +551,7 @@ def smart_turn_tests(drivetrain: SmartDriveWrapper, tracker: Tracking):
     
     log_motors = [left_drive, right_drive]
     # log_motors = all_motors
-    log = Logger(brain, log_motors + all_sensors, ["lmg", "rmg", "gyro", "fwd", "side"], data_headers=["x", "y"],
+    log = Logger(brain, log_motors + all_sensors, ["lmg", "rmg", "gyro", "fwd", "side"], int_data_headers=["x", "y"],
                  data_fields_callback=OnLoggerDataUpdate, time_sec=20, auto_dump=True, file_name="smart_turn_tests")
     log.start()
 
@@ -627,7 +627,7 @@ def smart_drive_tests(tracker: Tracking):
 def OnLoggerDataUpdate():
     if tracker is None:
         raise RuntimeError("Tracker not initialized")
-    return tracker.x, tracker.y
+    return int(tracker.x), int(tracker.y)
 
 def tracker_switch_test(drive_train: DriveProxy):
     global tracker
@@ -636,7 +636,7 @@ def tracker_switch_test(drive_train: DriveProxy):
     
     log_motors = [left_drive, right_drive]
     # log_motors = all_motors
-    log = Logger(brain, log_motors + all_sensors, ["lmg", "rmg", "gyro", "fwd", "side"], data_headers=["x", "y"], data_fields_callback=OnLoggerDataUpdate, time_sec=30, auto_dump=True, file_name="tracker_switch_test")
+    log = Logger(brain, log_motors + all_sensors, ["lmg", "rmg", "gyro", "fwd", "side"], int_data_headers=["x", "y"], data_fields_callback=OnLoggerDataUpdate, time_sec=30, auto_dump=True, file_name="tracker_switch_test")
     # log.fileio_test()
     log.start()
 
