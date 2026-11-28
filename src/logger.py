@@ -319,9 +319,11 @@ class Logger:
                 val = self.vdata[i * self.cols + j]
                 if self.include_device_times:
                     time = self.tdata[i * self.cols + j]
-                    line += "{:.2f}, {}, ".format(val, time)
+                    line += "{:.2f}, {}".format(val, time)
                 else:
-                    line += "{:.2f}, ".format(val)
+                    line += "{:.2f}".format(val)
+                if j < self.cols - 1 or self.dfcols > 0:
+                    line += ", "
             if self.dfcols > 0:
                 for k in range(self.dfcols):
                     dfval = self.dfdata[i * self.dfcols + k]

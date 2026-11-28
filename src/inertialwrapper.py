@@ -21,6 +21,22 @@ class InertialWrapper(Inertial):
     ### Returns
         Instance of InertialWrapper
     '''
+
+    class Cardinal:
+        '''
+        ### Enum representing cardinal directions (note VEX does not support Enum or IntEnum)
+
+        Inclusion rules:\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        NORTH = 0
+        EAST = 1
+        SOUTH = 2
+        WEST = 3
+
     def __init__(self, port, gyro_scale):
         super().__init__(port)
         self.gyro_scale = gyro_scale
@@ -58,6 +74,18 @@ class InertialWrapper(Inertial):
         ### Returns corrected angle
         '''
         return InertialWrapper.to_angle(self.rotation(units))
+
+    def cardinal(self) -> int:
+        '''
+        ### Returns the cardinal direction corresponding to the current heading
+
+        Lower of range is inclusive, upper is exclusive for each cardinal direction.\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        return InertialWrapper.to_cardinal(self.rotation())
     
     def set_rotation(self, value, units=RotationUnits.DEG):
         '''
@@ -78,7 +106,7 @@ class InertialWrapper(Inertial):
         return self.set_rotation(angle, RotationUnits.DEG)
 
     @staticmethod
-    def to_heading(rotation):
+    def to_heading(rotation: float) -> float:
         '''
         ### Helper function to reduce a continues rotation value to a heading
 
@@ -91,7 +119,7 @@ class InertialWrapper(Inertial):
         return heading
 
     @staticmethod
-    def to_angle(rotation):
+    def to_angle(rotation: float) -> float:
         '''
         ### Helper function to reduce a continues rotation value to an angle
 
@@ -102,8 +130,31 @@ class InertialWrapper(Inertial):
         angle = rotation % 360.0
         if (angle > 180.0): angle -= 360.0
         return angle
+
+    @staticmethod
+    def to_cardinal(rotation: float) -> int:
+        '''
+        ### Helper function to convert a rotation value to a cardinal direction
+
+        Used when you want to determine the cardinal direction corresponding to a given rotation.
+
+        Lower of range is inclusive, upper is exclusive for each cardinal direction.\\
+        North: [315, 360) U [0, 45)\\
+        East: [45, 135)\\
+        South: [135, 225)\\
+        West: [225, 315)
+        '''
+        heading = InertialWrapper.to_heading(rotation)
+        if (heading >= 315 or heading < 45.0):
+            return InertialWrapper.Cardinal.NORTH
+        elif (heading >= 45 and heading < 135):
+            return InertialWrapper.Cardinal.EAST
+        elif (heading >= 135 and heading < 225):
+            return InertialWrapper.Cardinal.SOUTH
+        else:
+            return InertialWrapper.Cardinal.WEST
     
-    def calc_angle_to_rotation(self, rotation):
+    def calc_angle_to_rotation(self, rotation: float) -> float:
         '''
         ### Helper function to calculate the angle to an absolute rotation
 
@@ -121,7 +172,7 @@ class InertialWrapper(Inertial):
         delta_rotation = rotation - current_rotation
         return delta_rotation
 
-    def calc_angle_to_heading(self, heading):
+    def calc_angle_to_heading(self, heading: float) -> float:
         '''
         ### Helper function to calculate the angle to an absolute heading
 
@@ -140,7 +191,7 @@ class InertialWrapper(Inertial):
         delta_angle = InertialWrapper.to_angle(delta_heading)
         return delta_angle
 
-    def calc_rotation_at_heading(self, heading):
+    def calc_rotation_at_heading(self, heading: float) -> float:
         '''
         ### Helper function to calculate the inertial sensor rotation value for a given heading
 
@@ -163,3 +214,27 @@ class InertialWrapper(Inertial):
         new_rotation = current_rotation + delta_angle
 
         return new_rotation
+
+    @staticmethod
+    def calc_angle_from_closest_cardinal(rotation: float) -> float:
+        '''
+        ### Helper function to calculate the angle from the closest cardinal direction
+
+        ### Arguments
+            rotation: in degrees
+
+        ### Returns
+            Angle from the closest cardinal direction
+        '''
+        heading =InertialWrapper.to_heading(rotation)
+
+        if heading < 45:
+            return heading
+        elif heading < 135:
+            return heading - 90
+        elif heading < 225:
+            return heading - 180
+        elif heading < 315:
+            return heading - 270
+        else:
+            return heading - 360
