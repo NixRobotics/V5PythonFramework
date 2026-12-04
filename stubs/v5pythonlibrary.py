@@ -26,6 +26,15 @@ class InertialWrapper(Inertial):
         Instance of InertialWrapper
     '''
 
+    class TurnDirection:
+        '''
+        ### Enum representing turn directions (note VEX does not support Enum or IntEnum)
+        '''
+        CLOSEST = 0
+        UNWIND = 1
+        LEFT = 2
+        RIGHT = 3
+
     class Cardinal:
         '''
         ### Enum representing cardinal directions (note VEX does not support Enum or IntEnum)
@@ -153,7 +162,7 @@ class InertialWrapper(Inertial):
         '''
         return 0.0
 
-    def calc_rotation_at_heading(self, heading):
+    def calc_rotation_at_heading(self, heading: float, direction = TurnDirection.CLOSEST) -> float:
         '''
         ### Helper function to calculate the inertial sensor rotation value for a given heading
 
@@ -161,12 +170,21 @@ class InertialWrapper(Inertial):
         360 degrees. This means that to determine the sensor reading for a given heading we will need \\
         to back-calculate the rotation value
 
+        Turn direction semantics:
+        - CLOSEST: shortest turn to the heading, resulting delta is in the range (-180, 180]
+        - UNWIND: returns the rotation congruent with the heading that is closest to zero, in the range \\
+        (-180, 180], unwinding any accumulated full turns
+        - LEFT: force a left (counter-clockwise, decreasing rotation) turn, delta in the range (-360, 0]
+        - RIGHT: force a right (clockwise, increasing rotation) turn, delta in the range [0, 360)
+
         ### Arguments
             heading: in degrees
+            direction: TurnDirection enum value indicating which direction to turn (CLOSEST, UNWIND, LEFT, RIGHT)
 
         ### Returns
             Sensor rotation reading at that heading
         '''
+        
         return 0.0
 
     @staticmethod

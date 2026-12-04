@@ -22,6 +22,15 @@ class InertialWrapper(Inertial):
         Instance of InertialWrapper
     '''
 
+    class TurnDirection:
+        '''
+        ### Enum representing turn directions (note VEX does not support Enum or IntEnum)
+        '''
+        CLOSEST = 0
+        UNWIND = 1
+        LEFT = 2
+        RIGHT = 3
+
     class Cardinal:
         '''
         ### Enum representing cardinal directions (note VEX does not support Enum or IntEnum)
@@ -191,7 +200,7 @@ class InertialWrapper(Inertial):
         delta_angle = InertialWrapper.to_angle(delta_heading)
         return delta_angle
 
-    def calc_rotation_at_heading(self, heading: float) -> float:
+    def calc_rotation_at_heading(self, heading: float, direction = TurnDirection.CLOSEST) -> float:
         '''
         ### Helper function to calculate the inertial sensor rotation value for a given heading
 
@@ -199,17 +208,39 @@ class InertialWrapper(Inertial):
         360 degrees. This means that to determine the sensor reading for a given heading we will need \\
         to back-calculate the rotation value
 
+        Turn direction semantics:
+        - CLOSEST: shortest turn to the heading, resulting delta is in the range (-180, 180]
+        - UNWIND: returns the rotation congruent with the heading that is closest to zero, in the range \\
+        (-180, 180], unwinding any accumulated full turns
+        - LEFT: force a left (counter-clockwise, decreasing rotation) turn, delta in the range (-360, 0]
+        - RIGHT: force a right (clockwise, increasing rotation) turn, delta in the range [0, 360)
+
         ### Arguments
             heading: in degrees
+            direction: TurnDirection enum value indicating which direction to turn (CLOSEST, UNWIND, LEFT, RIGHT)
 
         ### Returns
             Sensor rotation reading at that heading
         '''
+
+        if direction == InertialWrapper.TurnDirection.UNWIND:
+            # Rotation value congruent with the target heading that is closest to zero
+            return InertialWrapper.to_angle(heading)
+
         current_rotation = self.rotation()
         current_heading = InertialWrapper.to_heading(current_rotation)
 
         delta_heading = heading - current_heading
         delta_angle = InertialWrapper.to_angle(delta_heading)
+
+        if direction == InertialWrapper.TurnDirection.LEFT:
+            if delta_angle > 0.0:
+                delta_angle -= 360.0
+        elif direction == InertialWrapper.TurnDirection.RIGHT:
+            if delta_angle < 0.0:
+                delta_angle += 360.0
+        elif direction != InertialWrapper.TurnDirection.CLOSEST:
+            raise ValueError("InertialWrapper.calc_rotation_at_heading(): Invalid direction")
 
         new_rotation = current_rotation + delta_angle
 
