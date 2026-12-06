@@ -322,7 +322,7 @@ class Logger:
                     line += "{:.2f}, {}".format(val, time)
                 else:
                     line += "{:.2f}".format(val)
-                if j < self.cols - 1 or self.dfcols > 0:
+                if j < self.cols - 1 or (self.dfcols + self.dicols) > 0:
                     line += ", "
             if self.dfcols > 0:
                 for k in range(self.dfcols):
